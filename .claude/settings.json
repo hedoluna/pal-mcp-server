@@ -10,8 +10,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.wolf/hooks/session-start.js\"",
-            "timeout": 5
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/session-start.js\"",
+            "timeout": 15
           }
         ]
       }
@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.wolf/hooks/pre-read.js\"",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/pre-read.js\"",
             "timeout": 5
           }
         ]
@@ -32,7 +32,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.wolf/hooks/pre-write.js\"",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/pre-write.js\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/pre-bash.js\"",
             "timeout": 5
           }
         ]
@@ -44,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.wolf/hooks/post-read.js\"",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/post-read.js\"",
             "timeout": 5
           }
         ]
@@ -54,7 +64,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.wolf/hooks/post-write.js\"",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/post-write.js\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/post-bash.js\"",
             "timeout": 10
           }
         ]
@@ -66,7 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.wolf/hooks/precompact.js\"",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/precompact.js\"",
             "timeout": 5
           }
         ]
@@ -78,7 +98,43 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.wolf/hooks/stop.js\"",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/stop.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/user-prompt-submit.js\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/post-batch.js\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/dev/pal-mcp-server/.wolf/hooks/session-end.js\"",
             "timeout": 10
           }
         ]

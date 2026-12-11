@@ -26,8 +26,23 @@
         ".netlify",
         ".output",
         "*.min.js",
-        "*.min.css"
-      ]
+        "*.min.css",
+        ".venv",
+        "venv",
+        "site-packages",
+        ".gradle",
+        ".DS_Store",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".tox",
+        "*.pyc",
+        ".m2",
+        ".cargo",
+        "Thumbs.db",
+        "*.map"
+      ],
+      "respect_gitignore": true
     },
     "token_audit": {
       "enabled": true,
@@ -69,12 +84,48 @@
         "gemini": 1200,
         "opencode": 1200,
         "cursor": 800
+      },
+      "reinjection_interval": 25,
+      "state_budgets": {
+        ".wolf/cerebrum.md": 2000,
+        ".wolf/STATUS.md": 1000
       }
     },
     "agents": [
       "claude",
       "codex",
       "opencode"
-    ]
+    ],
+    "reads": {
+      "duplicate_mode": "warn",
+      "skeleton_hints": true
+    },
+    "bash": {
+      "filter_mode": "suggest",
+      "governor": {
+        "mode": "replace",
+        "threshold_tokens": 2000,
+        "families": {
+          "grep_flood": "replace",
+          "file_print": "replace",
+          "git_show": "replace",
+          "test": "suggest",
+          "build": "suggest",
+          "unknown": "suggest"
+        }
+      }
+    },
+    "visibility": {
+      "mode": "quiet"
+    },
+    "updates": {
+      "mode": "compatible"
+    },
+    "task_review": {
+      "enabled": false,
+      "failure_threshold": 2,
+      "interval_minutes": 5,
+      "cooldown_minutes": 5
+    }
   }
 }

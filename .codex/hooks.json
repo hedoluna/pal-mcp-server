@@ -7,13 +7,24 @@
           {
             "type": "command",
             "command": "node \"C:\\dev\\pal-mcp-server\\.wolf\\hooks\\session-start.js\"",
-            "timeout": 5,
+            "timeout": 15,
             "statusMessage": "OpenWolf session bootstrap"
           }
         ]
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:\\dev\\pal-mcp-server\\.wolf\\hooks\\pre-bash.js\"",
+            "timeout": 5,
+            "statusMessage": "OpenWolf shell precheck"
+          }
+        ]
+      },
       {
         "matcher": "Read",
         "hooks": [
@@ -38,6 +49,17 @@
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:\\dev\\pal-mcp-server\\.wolf\\hooks\\post-bash.js\"",
+            "timeout": 10,
+            "statusMessage": "OpenWolf shell tracking"
+          }
+        ]
+      },
       {
         "matcher": "Read",
         "hooks": [
@@ -83,6 +105,32 @@
             "command": "node \"C:\\dev\\pal-mcp-server\\.wolf\\hooks\\stop.js\"",
             "timeout": 10,
             "statusMessage": "OpenWolf session wrap-up"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:\\dev\\pal-mcp-server\\.wolf\\hooks\\session-end.js\"",
+            "timeout": 3,
+            "statusMessage": "OpenWolf final flush"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:\\dev\\pal-mcp-server\\.wolf\\hooks\\user-prompt-submit.js\"",
+            "timeout": 5,
+            "statusMessage": "OpenWolf context refresh"
           }
         ]
       }

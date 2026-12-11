@@ -30,9 +30,47 @@ export function loadStore(wolfDir) {
         return null;
     }
 }
+/** Rollup hash over the index's (path, content-hash) pairs, order-independent. */
+export function computeRootHash(store) {
+    const pairs = Object.entries(store.files)
+        .map(([p, e]) => `${p}:${e.hash ?? ""}`)
+        .sort()
+        .join("\n");
+    return crypto.createHash("sha256").update(pairs).digest("hex").slice(0, 16);
+}
+/**
+ * O(indexed files) stat sweep (2.4): is the index still an accurate map of
+ * the tree it indexed? Detects modifications and deletions without reading a
+ * single file body. (Additions are the full scan's job — this check decides
+ * WHETHER a scan is needed, replacing the blind 6h interval and the deleted
+ * always-on staleness nag.)
+ */
+export function quickStaleCheck(store, projectRoot) {
+    const changed = [];
+    const missing = [];
+    let checked = 0;
+    for (const [relPath, entry] of Object.entries(store.files)) {
+        checked++;
+        try {
+            const st = fs.statSync(path.join(projectRoot, relPath));
+            const sizeMismatch = entry.size !== undefined && st.size !== entry.size;
+            const mtimeMismatch = entry.mtimeMs !== undefined && Math.abs(st.mtimeMs - entry.mtimeMs) > 1;
+            if (sizeMismatch || (entry.size === undefined && mtimeMismatch)) {
+                if (changed.length < 20)
+                    changed.push(relPath);
+            }
+        }
+        catch {
+            if (missing.length < 20)
+                missing.push(relPath);
+        }
+    }
+    return { stale: changed.length > 0 || missing.length > 0, changed, missing, checked };
+}
 export function saveStore(wolfDir, store) {
     store.meta.fileCount = Object.keys(store.files).length;
     store.meta.storeUpdatedAt = new Date().toISOString();
+    store.meta.rootHash = computeRootHash(store);
     const filePath = path.join(wolfDir, STORE_FILE);
     const tmp = filePath + "." + crypto.randomBytes(4).toString("hex") + ".tmp";
     const body = JSON.stringify(store, null, 2);
@@ -52,8 +90,26 @@ export function saveStore(wolfDir, store) {
     }
 }
 // ── Markdown format (canonical — the legacy contract, unchanged) ────────────
-export function parseAnatomy(content) {
+// The auto-generated header block: never captured as preamble, or every
+// import→render cycle would duplicate it.
+const AUTO_HEADER = /^(?:# anatomy\.md\s*$|> Auto-maintained by OpenWolf\.|> Files:\s*\d+\s*tracked)/;
+// Legacy symbol sub-bullets (2.0.0–2.0.3 renders): mechanical output, dropped
+// rather than preserved. Any OTHER indented bullet is hand-written and kept.
+const SYMBOL_SUBBULLET = /^ {2}- (?:fn|class|method|section) `[^`]+` L\d+-\d+ \(~\d+ tok\)$/;
+/** Strip leading/trailing blank lines so preserved blocks don't grow by two lines per write. */
+function trimBlankEdges(lines) {
+    let start = 0;
+    let end = lines.length;
+    while (start < end && lines[start].trim() === "")
+        start++;
+    while (end > start && lines[end - 1].trim() === "")
+        end--;
+    return lines.slice(start, end);
+}
+export function parseAnatomyWithRaw(content) {
     const sections = new Map();
+    const rawLines = new Map();
+    const preamble = [];
     let currentSection = "";
     for (const raw of content.split("\n")) {
         const line = raw.replace(/\r$/, "");
@@ -64,8 +120,13 @@ export function parseAnatomy(content) {
                 sections.set(currentSection, []);
             continue;
         }
-        if (!currentSection)
+        if (!currentSection) {
+            // Above the first section heading: preserve everything hand-written
+            // (issue #61), skipping only our own generated header block.
+            if (!AUTO_HEADER.test(line))
+                preamble.push(line);
             continue;
+        }
         const em = line.match(/^- `([^`]+)`(?:\s+—\s+(.+?))?\s*\(~(\d+)\s+tok\)$/);
         if (em) {
             sections.get(currentSection).push({
@@ -73,44 +134,35 @@ export function parseAnatomy(content) {
                 description: em[2] || "",
                 tokens: parseInt(em[3], 10),
             });
+            continue;
         }
+        if (line.trim() === "")
+            continue;
+        if (SYMBOL_SUBBULLET.test(line))
+            continue;
+        if (!rawLines.has(currentSection))
+            rawLines.set(currentSection, []);
+        rawLines.get(currentSection).push(line);
     }
-    return sections;
+    return { sections, rawLines, preamble: trimBlankEdges(preamble) };
 }
-export function serializeAnatomy(sections, metadata) {
-    const lines = [
-        "# anatomy.md",
-        "",
-        `> Auto-maintained by OpenWolf. Last scanned: ${metadata.lastScanned}`,
-        `> Files: ${metadata.fileCount} tracked | Anatomy hits: ${metadata.hits} | Misses: ${metadata.misses}`,
-        "",
-    ];
-    const keys = [...sections.keys()].sort();
-    for (const key of keys) {
-        lines.push(`## ${key}`);
-        lines.push("");
-        const entries = sections.get(key).sort((a, b) => a.file.localeCompare(b.file));
-        for (const e of entries) {
-            const desc = e.description ? ` — ${e.description}` : "";
-            lines.push(`- \`${e.file}\`${desc} (~${e.tokens} tok)`);
-        }
-        lines.push("");
-    }
-    return lines.join("\n");
+export function parseAnatomy(content) {
+    return parseAnatomyWithRaw(content).sections;
 }
+// serializeAnatomy was removed: it had no callers, could not carry rawLines or
+// preamble, and every writer must go through renderStore so preserved content
+// survives (issue #61).
 /** Section key for a relpath: "src/hooks/" or "./" for root files. */
 export function sectionKeyOf(relPath) {
     const dir = path.dirname(relPath).split(path.sep).join("/");
     return dir === "." ? "./" : dir + "/";
 }
 /**
- * Render the store to markdown. For entries without symbols the output is
- * byte-identical to the legacy serializeAnatomy format. Symbols render as
- * two-space-indented sub-bullets, which every legacy parser skips (they match
- * neither the section nor the entry regex):
- *
- *   - `shared.ts` — Shared hook utilities (~3200 tok)
- *     - fn `parseAnatomy` L82-104 (~180 tok)
+ * Render the store to markdown, byte-identical to the legacy serializeAnatomy
+ * format. Symbols deliberately do NOT render: they live in anatomy-index.json
+ * and reach the model through the per-file pre-read hint. Rendering them
+ * roughly 2.4x'd anatomy.md (59% of lines on a mid-size repo), and agents
+ * instructed to consult anatomy.md paid that bill wholesale every session.
  */
 export function renderStore(store) {
     const bySection = new Map();
@@ -127,17 +179,25 @@ export function renderStore(store) {
         `> Files: ${Object.keys(store.files).length} tracked | Anatomy hits: ${store.meta.hits} | Misses: ${store.meta.misses}`,
         "",
     ];
-    const keys = [...bySection.keys()].sort();
+    const preamble = trimBlankEdges(store.preamble ?? []);
+    if (preamble.length > 0) {
+        lines.push(...preamble, "");
+    }
+    const rawBySection = store.rawLines ?? {};
+    const keys = [...new Set([...bySection.keys(), ...Object.keys(rawBySection)])].sort();
     for (const key of keys) {
         lines.push(`## ${key}`);
         lines.push("");
-        const entries = bySection.get(key).sort((a, b) => a.file.localeCompare(b.file));
+        const raws = rawBySection[key] ?? [];
+        for (const raw of raws) {
+            lines.push(raw);
+        }
+        const entries = (bySection.get(key) ?? []).sort((a, b) => a.file.localeCompare(b.file));
+        if (raws.length > 0 && entries.length > 0)
+            lines.push("");
         for (const { file, entry } of entries) {
             const desc = entry.description ? ` — ${entry.description}` : "";
             lines.push(`- \`${file}\`${desc} (~${entry.tokens} tok)`);
-            for (const sym of entry.symbols ?? []) {
-                lines.push(`  - ${sym.kind} \`${sym.name}\` L${sym.startLine}-${sym.endLine} (~${sym.tokens} tok)`);
-            }
         }
         lines.push("");
     }
@@ -174,7 +234,28 @@ export function renderToFile(wolfDir, store) {
  * Symbols always survive (they only flow store → render).
  */
 export function importFromMarkdown(store, mdContent, projectRoot) {
-    const sections = parseAnatomy(mdContent);
+    // Corruption guard: an empty/unreadable anatomy.md must never wipe the
+    // preserved hand-written content in the store.
+    if (!mdContent.trim())
+        return;
+    // The imported md records when it was actually scanned; keep that instead
+    // of claiming "scanned now" (also makes import -> render a fixed point).
+    const scannedMatch = mdContent.match(/^> Auto-maintained by OpenWolf\. Last scanned: (\S+)$/m);
+    if (scannedMatch)
+        store.meta.lastScanned = scannedMatch[1];
+    const { sections, rawLines, preamble } = parseAnatomyWithRaw(mdContent);
+    if (rawLines.size > 0) {
+        store.rawLines = Object.fromEntries(rawLines);
+    }
+    else {
+        delete store.rawLines;
+    }
+    if (preamble.length > 0) {
+        store.preamble = preamble;
+    }
+    else {
+        delete store.preamble;
+    }
     const seen = new Set();
     for (const [sectionKey, entries] of sections) {
         const dir = sectionKey === "./" ? "" : sectionKey;
@@ -224,6 +305,7 @@ export function lookupEntry(wolfDir, projectDir, normalizedFile) {
             description: e.description,
             tokens: e.tokens,
             symbols: e.symbols,
+            skeleton: e.skeleton,
             size: e.size,
             mtimeMs: e.mtimeMs,
         });
